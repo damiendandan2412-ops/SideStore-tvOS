@@ -1,5 +1,5 @@
 # SideTVstore
- 
+
 **Your apps. On the big screen.**
 
 SideTVstore is a fork of [SideStore](https://github.com/SideStore/SideStore) that lets you install and manage compatible tvOS apps on your Apple TV directly from your iPhone over local Wi-Fi.
