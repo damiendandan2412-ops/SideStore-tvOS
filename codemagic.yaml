@@ -98,7 +98,8 @@ workflows:
           echo 'Unsigned iPhone arm64 controller. Apply your own iOS signing/install process. CI does not validate installation on a physical Apple TV.' > artifacts/INSTALL.txt
 
     artifacts:
-      - artifacts/SideTVstore-unsigned.ipa
+      - artifacts/SideTVstore-unsigned.zip
+      
       - artifacts/SHA256SUMS.txt
       - artifacts/INSTALL.txt
       - artifacts/**/*
