@@ -74,7 +74,7 @@ workflows:
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO DEVELOPMENT_TEAM= \
             ARCHS=arm64 ONLY_ACTIVE_ARCH=NO archive 2>&1 | tee artifacts/archive.log
 
-      - name: Package unsigned IPA into ZIP
+      - name: Package unsigned IPA
         script: |
           set -euo pipefail
           mkdir -p build/unsigned/Payload
@@ -93,16 +93,13 @@ workflows:
           if codesign -d build/unsigned/Payload/SideTVstore.app >/dev/null 2>&1; then
             echo 'Controller unexpectedly remains signed'; exit 1
           fi
-          (cd build/unsigned && zip -qry ../../artifacts/SideTVstore-unsigned.ipa Payload)
-          shasum -a 256 artifacts/SideTVstore-unsigned.ipa > artifacts/SHA256SUMS.txt
+          (cd build/unsigned && zip -qry ../../artifacts/SideTVstore-unsigned.zip Payload)
+          shasum -a 256 artifacts/SideTVstore-unsigned.zip > artifacts/SHA256SUMS.txt
           echo 'Unsigned iPhone arm64 controller. Apply your own iOS signing/install process. CI does not validate installation on a physical Apple TV.' > artifacts/INSTALL.txt
 
-          # Bundle the IPA, checksums, and instructions into a single ZIP and remove the raw IPA
-          (cd artifacts && zip -qry SideTVstore-unsigned-iphone-arm64.zip SideTVstore-unsigned.ipa SHA256SUMS.txt INSTALL.txt)
-          rm -f artifacts/SideTVstore-unsigned.ipa
-
     artifacts:
-      - artifacts/SideTVstore-unsigned-iphone-arm64.zip
-      - artifacts/*.log
-      - artifacts/*.txt
-      - artifacts/*.xcresult
+      - artifacts/SideTVstore-unsigned.zip
+      
+      - artifacts/SHA256SUMS.txt
+      - artifacts/INSTALL.txt
+      - artifacts/**/*
