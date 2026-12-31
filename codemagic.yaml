@@ -1,13 +1,13 @@
 workflows:
   build-apple-tv-controller:
-    name: Build Apple TV controller ZIP
+    name: Build Apple TV controller IPA
+    instance_type: mac_mini_m2
     max_build_duration: 45
-    instance_type: mac_mini_m2 # Uses Apple Silicon; adjust if you use a different tier
     environment:
       xcode: latest
       vars:
+        # Add GH_TOKEN in the Codemagic UI (Environment variables) if required by prepare-tv-binaries.py
         SKIP_PROTOCOL_TESTS: "false"
-        # Add GH_TOKEN in the Codemagic UI under Environment Variables if prepare-tv-binaries.py requires authentication
     triggering:
       events:
         - push
@@ -18,13 +18,13 @@ workflows:
           source: true
     cache:
       cache_paths:
-        - ~/Library/Developer/Xcode/DerivedData
+        - $HOME/Library/Developer/Xcode/DerivedData
         - Packages/TVPairCore/.build
     scripts:
-      - name: Initialize git submodules
+      - name: Initialize submodules and patch SideSign
         script: |
-          git submodule sync --recursive
           git submodule update --init --recursive
+          git -C Dependencies/SideSign apply "$CM_BUILD_DIR/patches/SideSign.patch"
 
       - name: Toolchain info
         script: |
@@ -37,14 +37,23 @@ workflows:
           set -euo pipefail
           python3 scripts/ci/prepare-tv-binaries.py
 
-      - name: Run tests
+      - name: Protocol tests
         script: |
-          set -o pipefail
           if [ "$SKIP_PROTOCOL_TESTS" != "true" ]; then
+            set -o pipefail
             export TVPAIR_OPENSSL_CLI="$(brew --prefix openssl@3)/bin/openssl"
             swift test --package-path Packages/TVPairCore 2>&1 | tee artifacts/protocol-tests.log
           else
+            echo "Skipping protocol tests"
+          fi
+
+      - name: TVContainer transfer tests
+        script: |
+          if [ "$SKIP_PROTOCOL_TESTS" = "true" ]; then
+            set -o pipefail
             swift test --package-path Packages/TVPairCore --filter 'TVContainer|TVOperationCoordinator' 2>&1 | tee artifacts/tvcontainer-tests.log
+          else
+            echo "Skipping TVContainer transfer tests"
           fi
 
       - name: TV library migration and isolation checks
@@ -65,7 +74,7 @@ workflows:
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO DEVELOPMENT_TEAM= \
             ARCHS=arm64 ONLY_ACTIVE_ARCH=NO archive 2>&1 | tee artifacts/archive.log
 
-      - name: Package unsigned app as ZIP
+      - name: Package unsigned IPA into ZIP
         script: |
           set -euo pipefail
           mkdir -p build/unsigned/Payload
@@ -84,17 +93,16 @@ workflows:
           if codesign -d build/unsigned/Payload/SideTVstore.app >/dev/null 2>&1; then
             echo 'Controller unexpectedly remains signed'; exit 1
           fi
-          
-          # Zipped directly as .zip so browsers download the file normally instead of triggering app installation
-          (cd build/unsigned && zip -qry ../../artifacts/SideTVstore-unsigned.zip Payload)
-          
-          shasum -a 256 artifacts/SideTVstore-unsigned.zip > artifacts/SHA256SUMS.txt
-          echo 'Unsigned iPhone arm64 controller (packaged as .zip). Rename to .ipa if your sideloader requires it, and apply your own iOS signing/install process.' > artifacts/INSTALL.txt
+          (cd build/unsigned && zip -qry ../../artifacts/SideTVstore-unsigned.ipa Payload)
+          shasum -a 256 artifacts/SideTVstore-unsigned.ipa > artifacts/SHA256SUMS.txt
+          echo 'Unsigned iPhone arm64 controller. Apply your own iOS signing/install process. CI does not validate installation on a physical Apple TV.' > artifacts/INSTALL.txt
+
+          # Bundle the IPA, checksums, and instructions into a single ZIP and remove the raw IPA
+          (cd artifacts && zip -qry SideTVstore-unsigned-iphone-arm64.zip SideTVstore-unsigned.ipa SHA256SUMS.txt INSTALL.txt)
+          rm -f artifacts/SideTVstore-unsigned.ipa
 
     artifacts:
-      - artifacts/SideTVstore-unsigned.zip
-      - artifacts/SHA256SUMS.txt
-      - artifacts/INSTALL.txt
+      - artifacts/SideTVstore-unsigned-iphone-arm64.zip
       - artifacts/*.log
       - artifacts/*.txt
-      - artifacts/Archive.xcresult
+      - artifacts/*.xcresult
